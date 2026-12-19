@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="or">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Odia Real Car Chase 3D</title>
+<style>
+body{margin:0;overflow:hidden;font-family:sans-serif}
+#ui{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;color:white;z-index:10}
+#ui div{background:rgba(0,0,0,0.6);padding:10px 15px;border-radius:12px}
+#speedBox{font-size:28px;color:yellow;font-weight:bold}
+#btns{position:fixed;bottom:20px;width:100%;display:flex;justify-content:center;gap:15px;z-index:10}
+#btns button{width:70px;height:70px;font-size:28px;border-radius:50%;border:3px solid white;background:#ff6b00;color:white}
+#horn{position:fixed;bottom:110px;right:20px;width:60px;height:60px;border-radius:50%;background:yellow;font-size:25px;border:none;z-index:10}
+</style>
+</head>
+<body>
+<div id="ui">
+<div><b>🚗 ODISHA CAR CHASE</b><br>Score: <span id="score">0</span></div>
+<div id="speedBox"><span id="speed">0</span> KM/H</div>
+</div>
+<button id="horn" onclick="honk()">📢</button>
+<div id="btns">
+<button onclick="left()">⬅️</button>
+<button onclick="up()">⬆️</button>
+<button onclick="down()">⬇️</button>
+<button onclick="right()">➡️</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+let scene=new THREE.Scene();
+scene.background=new THREE.Color(0x87ceeb);
+scene.fog=new THREE.Fog(0x87ceeb, 30, 120);
+
+let camera=new THREE.PerspectiveCamera(70,window.innerWidth/window.innerHeight,0.1,1000);
+let renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(window.innerWidth,window.innerHeight);
+renderer.shadowMap.enabled=true;
+document.body.appendChild(renderer.domElement);
+
+let sun=new THREE.DirectionalLight(0xffffff,1.2);
+sun.position.set(10,20,10); sun.castShadow=true;
+scene.add(sun);
+scene.add(new THREE.AmbientLight(0xffffff,0.6));
+
+// Road - Real
+let road=new THREE.Mesh(new THREE.PlaneGeometry(14,300),new THREE.MeshStandardMaterial({color:0x2b2b2b}));
+road.rotation.x=-Math.PI/2; road.position.z=-100; road.receiveShadow=true;
+scene.add(road);
+
+// Side green
+let grassL=new THREE.Mesh(new THREE.PlaneGeometry(20,300),new THREE.MeshStandardMaterial({color:0x2e9e4f}));
+grassL.rotation.x=-Math.PI/2; grassL.position.set(-17, -0.1, -100); scene.add(grassL);
+let grassR=grassL.clone(); grassR.position.x=17; scene.add(grassR);
+
+// Trees + Ghar
+let trees=[];
+for(let i=0;i<30;i++){
+let trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.3,2),new THREE.MeshStandardMaterial({color:0x8b4513}));
+let leaf=new THREE.Mesh(new THREE.SphereGeometry(1.5,8,8),new THREE.MeshStandardMaterial({color:0x0a7a2e}));
+let side=i%2==0?-11:11;
+trunk.position.set(side,1,-i*10); leaf.position.set(side,3.5,-i*10);
+trunk.castShadow=true; leaf.castShadow=true;
+scene.add(trunk); scene.add(leaf); trees.push(trunk,leaf);
+}
+// Buildings
+for(let i=0;i<10;i++){
+let h=5+Math.random()*8;
+let b=new THREE.Mesh(new THREE.BoxGeometry(6,h,6),new THREE.MeshStandardMaterial({color:0xdadada}));
+b.position.set(i%2==0?-18:18,h/2,-i*25-10); b.castShadow=true; scene.add(b);
+}
+
+// Function car banaiba - Real look
+function makeCar(color){
+let g=new THREE.Group();
+let body=new THREE.Mesh(new THREE.BoxGeometry(2,0.8,4),new THREE.MeshStandardMaterial({color:color,metalness:0.6,roughness:0.3}));
+body.position.y=0.7; body.castShadow=true; g.add(body);
+let cabin=new THREE.Mesh(new THREE.BoxGeometry(1.6,0.7,2),new THREE.MeshStandardMaterial({color:0x111111,metalness:0.8}));
+cabin.position.y=1.4; cabin.position.z=-0.2; g.add(cabin);
+let light1=new THREE.Mesh(new THREE.BoxGeometry(0.4,0.2,0.1),new THREE.MeshBasicMaterial({color:0xffff00}));
+light1.position.set(-0.6,0.7,2.01); g.add(light1);
+let light2=light1.clone(); light2.position.x=0.6; g.add(light2);
+// Wheels
+let wheels=[];
+let wg=new THREE.CylinderGeometry(0.45,0.45,0.3,12);
+let wm=new THREE.MeshStandardMaterial({color:0x000000});
+[[-1,2],[1,2],[-1,-2],[1,-2]].forEach(p=>{
+let w=new THREE.Mesh(wg,wm); w.rotation.z=Math.PI/2; w.position.set(p[0],0.45,p[1]); w.castShadow=true; g.add(w); wheels.push(w);
+});
+g.userData.wheels=wheels;
+return g;
+}
+
+let player=makeCar(0xff1100); player.position.set(0,0,5); scene.add(player);
+let enemy=makeCar(0x111111); enemy.position.set(1.5,0,-50); scene.add(enemy);
+let enemy2=makeCar(0x0000ff); enemy2.position.set(-2,0,-90); scene.add(enemy2);
+
+camera.position.set(0,5.5,12);
+let targetX=0, speed=0, score=0;
+function left(){targetX-=1.8; if(targetX<-5)targetX=-5;}
+function right(){targetX+=1.8; if(targetX>5)targetX=5;}
+function up(){speed+=0.05; if(speed>0.8)speed=0.8;}
+function down(){speed-=0.05; if(speed<0.1)speed=0.1;}
+function honk(){let a=new Audio('https://www.soundjay.com/transportation/car-horn-1.mp3'); a.play().catch(()=>{});}
+
+document.addEventListener('keydown',e=>{
+if(e.key==='ArrowLeft')left(); if(e.key==='ArrowRight')right();
+if(e.key==='ArrowUp')up(); if(e.key==='ArrowDown')down();
+});
+
+function resetEnemy(e){
+e.position.z=-80-Math.random()*40;
+e.position.x=(Math.random()*8)-4;
+score+=10; document.getElementById("score").innerText=score;
+}
+
+function animate(){
+requestAnimationFrame(animate);
+if(speed<0.2) speed+=0.001;
+player.position.x+=(targetX-player.position.x)*0.15;
+player.userData.wheels.forEach(w=>w.rotation.x+=speed*2);
+enemy.position.z+=speed+0.22;
+enemy2.position.z+=speed+0.18;
+enemy.position.x+=(player.position.x-enemy.position.x)*0.01;
+enemy2.position.x+=(player.position.x-enemy2.position.x)*0.008;
+enemy.userData.wheels.forEach(w=>w.rotation.x+=0.5);
+if(enemy.position.z>12) resetEnemy(enemy);
+if(enemy2.position.z>12) resetEnemy(enemy2);
+if(Math.abs(enemy.position.z-player.position.z)<3.5 && Math.abs(enemy.position.x-player.position.x)<1.6){
+alert("💥 DHARA PADIGALA BHAI! Score: "+score);
+score=0; speed=0.2; enemy.position.z=-50; enemy2.position.z=-90;
+}
+if(Math.abs(enemy2.position.z-player.position.z)<3.5 && Math.abs(enemy2.position.x-player.position.x)<1.6){
+alert("💥 TAKKAR! Score: "+score);
+score=0; speed=0.2; enemy2.position.z=-90;
+}
+camera.position.x=player.position.x*0.6;
+camera.position.z=player.position.z+7;
+camera.lookAt(player.position.x,1,player.position.z-5);
+document.getElementById("speed").innerText=Math.floor(speed*280);
+renderer.render(scene,camera);
+}
+animate();
+</script>
+</body>
+</html>
